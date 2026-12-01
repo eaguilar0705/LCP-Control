@@ -22,6 +22,8 @@ import { AccountingTables, AccountCatalog } from './AccountingTables'
 import { AccountMovements } from './AccountMovements'
 import { readLedger } from './journalService'
 import { journalModel } from './journalModel'
+import { AccountingMonth } from './AccountingMonth'
+import { useAccess } from '../../app/AccessContext'
 import { JournalWorkspace } from './JournalWorkspace'
 import { PurchaseClassification } from './PurchaseClassification'
 import { LedgerAccountsManager } from './LedgerAccountsManager'
@@ -40,6 +42,7 @@ const views = {
   ...accountingViews,
 }
 export function AccountingPage() {
+  const { role } = useAccess()
   const { salesService, settingsService } = useServices()
   const [reportCurrency, setReportCurrency] = useState<Currency>('NIO')
   const [params] = useSearchParams()
@@ -123,7 +126,9 @@ export function AccountingPage() {
     <>
       <div className="page-heading">
         <h1>Contabilidad</h1>
-        <InventoryValuation onChanged={needsLedger ? refresh : refreshQueries} />
+        <InventoryValuation
+          onChanged={needsLedger ? refresh : refreshQueries}
+        />
       </div>
       <nav
         className="accounting-tabs accounting-tabs-standalone"
@@ -140,6 +145,9 @@ export function AccountingPage() {
           </button>
         ))}
       </nav>
+      {view === 'journal' && role === 'superadmin' && (
+        <AccountingMonth onRange={setRange} />
+      )}
       {view !== 'receipts' && view !== 'movements' && (
         <Card className="report-filters">
           <div className="filter-grid">

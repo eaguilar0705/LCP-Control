@@ -56,7 +56,7 @@ export async function browserDatabase(page, options = {}) {
     JSON.stringify({
       requestId: crypto.randomUUID(),
       kind: 'opening',
-      occurredOn: today,
+      occurredOn: options.openingDay ?? today,
       description: 'Apertura de auditoría',
       reference: 'QA',
       currency: 'NIO',

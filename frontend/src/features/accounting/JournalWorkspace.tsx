@@ -386,7 +386,12 @@ function JournalDialog({
   const [mixedPending, setMixedPending] = useState(false)
   const [restored] = useState(() => getPendingJournal(storageScope))
   const [pending, setPending] = useState<JournalSubmission | null>(restored)
-  const [date, setDate] = useState(restored?.occurredOn ?? localDay(new Date()))
+  const [date, setDate] = useState(
+    restored?.occurredOn ??
+      (kind !== 'opening' && data.to < localDay(new Date())
+        ? data.to
+        : localDay(new Date())),
+  )
   const [description, setDescription] = useState(restored?.description ?? '')
   const [reference, setReference] = useState(restored?.reference ?? '')
   const [currency, setCurrency] = useState<'NIO' | 'USD'>(
