@@ -174,6 +174,7 @@ interface DocumentRow {
     taxRate: number
     payments: DocumentRecord['payments']
   } | null
+  decant_amount?: number | string
   shipping_method?: DocumentRecord['shippingMethod']
   shipping_amount?: number | string
   shipping_nio?: number | string | null
@@ -217,7 +218,7 @@ document_items(id,product_id,description,quantity,unit_price,line_total,original
 // base valida y guarda tal cual. Sin leerlos de ahí, la factura reabierta,
 // impresa o compartida perdía el «Impuesto incluido» y el tipo de cambio.
 const documentAccountingColumns =
-  ',exchange_rate:request_payload->exchangeRate,tax_rate:request_payload->taxRate,catalog_rate,payments:request_payload->payments,shipping_method,shipping_amount,shipping_nio,corrected_terms'
+  ',exchange_rate:request_payload->exchangeRate,tax_rate:request_payload->taxRate,catalog_rate,payments:request_payload->payments,shipping_method,shipping_amount,shipping_nio,decant_amount,corrected_terms'
 function missingDocumentColumns(error: { code?: string } | null) {
   return error?.code === '42703' || error?.code === 'PGRST204'
 }
@@ -394,6 +395,7 @@ function toItem(row: ProductRow): InventoryItem {
 }
 function toDocument(row: DocumentRow): DocumentRecord {
   return {
+    decantAmount: amount(row.decant_amount ?? 0),
     shippingMethod: row.shipping_method ?? null,
     shippingAmount: amount(row.shipping_amount ?? 0),
     shippingNio: row.shipping_nio == null ? null : amount(row.shipping_nio),
@@ -857,6 +859,18 @@ export const supabaseAdapter: DataProvider = {
         )
       if (error) fail(error)
     }
+    if ((input.decantAmount ?? 0) > 0) {
+      const { error } = await client()
+        .from('documents')
+        .select('decant_amount')
+        .limit(0)
+      if (missingDocumentColumns(error))
+        throw new AppError(
+          'configuration',
+          'Actualiza la base de datos para facturar ventas de decants.',
+        )
+      if (error) fail(error)
+    }
     // requestId makes the call idempotent: a retry returns the same document
     // instead of issuing a second one or discounting stock twice.
     const { data, error } = await client().rpc('create_document', {
@@ -874,6 +888,9 @@ export const supabaseAdapter: DataProvider = {
         location: input.location ?? null,
         paymentMethod: input.paymentMethod ?? null,
         ...(input.payments?.length ? { payments: input.payments } : {}),
+        ...((input.decantAmount ?? 0) > 0 && {
+          decantAmount: input.decantAmount,
+        }),
         ...(input.shippingMethod || (input.shippingAmount ?? 0) > 0
           ? {
               shippingMethod: input.shippingMethod ?? null,
@@ -897,6 +914,11 @@ export const supabaseAdapter: DataProvider = {
     // La respuesta trae el documento sin la solicitud: la tasa y el impuesto
     // son los que se acaban de enviar y la base aceptó.
     const row = data as unknown as DocumentRow
+    if ((input.decantAmount ?? 0) !== amount(row.decant_amount ?? 0))
+      throw new AppError(
+        'unexpected',
+        'No se confirmó el importe de decants. Verifica el guardado de la factura.',
+      )
     if (
       (input.shippingMethod || (input.shippingAmount ?? 0) > 0) &&
       (row.shipping_method !== input.shippingMethod ||

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lineCents } from '../../lib/pricing'
+import { legacyPriceTiers, lineCents } from '../../lib/pricing'
 import { paymentMethods } from '../../lib/domain'
 import type {
   Currency,
@@ -8,10 +8,21 @@ import type {
   PriceTier,
 } from '../../lib/domain'
 const money = z.number().finite().min(0).max(10000000)
-const shippingMoney = money.refine(
+export const invoiceAmount = money.refine(
   (value) => Math.abs(value * 100 - Math.round(value * 100)) <= 0.000001,
-  'El envío admite dos decimales como máximo.',
+  'El importe admite dos decimales como máximo.',
 )
+export function standaloneDecants(
+  kind: DocumentKind,
+  tier: PriceTier,
+  amount = 0,
+) {
+  return (
+    kind === 'invoice' &&
+    legacyPriceTiers.some((code) => code === tier) &&
+    amount > 0
+  )
+}
 const pair = z.object({ NIO: money, USD: money })
 const discountSchema = z.object({
   tier: z.string(),
@@ -35,7 +46,8 @@ export const documentDraftSchema = z
       .enum(['moto', 'cargotrans', 'buses'])
       .nullable()
       .optional(),
-    shippingAmount: shippingMoney.optional(),
+    decantAmount: invoiceAmount.optional(),
+    shippingAmount: invoiceAmount.optional(),
     discount: discountSchema.optional(),
     id: z.string(),
     kind: z.enum(['invoice', 'proforma']),
@@ -73,8 +85,14 @@ export const documentDraftSchema = z
     validUntil: z.string().max(10).default(''),
     notes: z.string().max(1500),
     createdAt: z.string(),
-    lines: z.array(draftLineSchema).min(1),
+    lines: z.array(draftLineSchema),
   })
+  .refine(
+    (draft) =>
+      draft.lines.length > 0 ||
+      standaloneDecants(draft.kind, draft.tier, draft.decantAmount),
+    { message: 'Agrega un perfume o registra una venta mayorista de decants.' },
+  )
   .refine((draft) => !draft.shippingAmount || !!draft.shippingMethod, {
     path: ['shippingMethod'],
     message: 'Selecciona el tipo de envío.',
@@ -110,8 +128,13 @@ export function draftTotal(
   currency: Currency,
   discount?: DraftDiscount,
   shippingAmount = 0,
+  decantAmount = 0,
 ) {
-  if (!shippingMoney.safeParse(shippingAmount).success) return null
+  if (
+    !invoiceAmount.safeParse(decantAmount).success ||
+    !invoiceAmount.safeParse(shippingAmount).success
+  )
+    return null
   if (lines.some((line) => draftLinePrice(line, tier, currency) === null))
     return null
   const total = lines.reduce(
@@ -130,7 +153,13 @@ export function draftTotal(
     )
   )
     return null
-  return (total - reduction + Math.round(shippingAmount * 100)) / 100
+  return (
+    (total -
+      reduction +
+      Math.round(shippingAmount * 100) +
+      Math.round(decantAmount * 100)) /
+    100
+  )
 }
 /** Reparto acumulado al centavo, en el mismo orden estable que PostgreSQL. */
 export function draftAmounts(
@@ -204,10 +233,12 @@ export function draftPreview(
     draft.currency,
     draft.discount,
     draft.shippingAmount,
+    draft.decantAmount,
   )
   if (total === null)
     throw new Error('Hay perfumes sin precio en la lista seleccionada.')
   return {
+    decantAmount: draft.decantAmount ?? 0,
     shippingMethod: draft.shippingMethod ?? null,
     shippingAmount: draft.shippingAmount ?? 0,
     shippingNio:
@@ -247,7 +278,7 @@ export function draftPreview(
           0,
         ) /
           100 -
-          (total - (draft.shippingAmount ?? 0))) *
+          (total - (draft.shippingAmount ?? 0) - (draft.decantAmount ?? 0))) *
           100,
       ) / 100,
     invoiceDiscount: discountValue(draft.discount, draft.tier, draft.currency),

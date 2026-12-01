@@ -30,6 +30,7 @@ export interface InvoiceCorrectionInput {
   notes: string
   invoiceDiscount: number
   shippingMethod: ShippingMethod | null
+  decantAmount?: number
   shippingAmount: number
   expectedTotal: number
   items: {
@@ -61,6 +62,7 @@ interface InvoiceSnapshot {
   invoice_discount: number
   catalog_rate: number | null
   shipping_method: ShippingMethod | null
+  decant_amount?: number
   shipping_amount: number
   shipping_nio: number
   items: {
@@ -73,6 +75,7 @@ interface InvoiceSnapshot {
     invoice_discount: number
     line_total: number
   }[]
+  exchange_rate?: number
   costs: { exchange_rate: number }[]
   payments: {
     method: PaymentMethod
@@ -141,8 +144,11 @@ function invoiceFromSnapshot(raw: InvoiceSnapshot): EditableInvoice {
     invoiceDiscount: Number(raw.invoice_discount),
     catalogRate: raw.catalog_rate === null ? null : Number(raw.catalog_rate),
     exchangeRate:
-      raw.currency === 'NIO' ? 1 : Number(raw.costs[0]?.exchange_rate),
+      raw.currency === 'NIO'
+        ? 1
+        : Number(raw.costs[0]?.exchange_rate ?? raw.exchange_rate),
     taxRate: 0,
+    decantAmount: Number(raw.decant_amount ?? 0),
     shippingMethod: raw.shipping_method,
     shippingAmount: Number(raw.shipping_amount),
     shippingNio: Number(raw.shipping_nio),

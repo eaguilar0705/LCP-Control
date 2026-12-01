@@ -157,6 +157,9 @@ try {
       )
       await page.getByLabel('Cobro por envío (C$)', { exact: true }).fill('80')
       await page
+        .getByLabel('Venta de decants (NIO)', { exact: true })
+        .fill('24')
+      await page
         .getByLabel('Forma de pago', { exact: true })
         .selectOption('bac_nio')
       equal(
@@ -164,7 +167,7 @@ try {
           /\s/g,
           ' ',
         ),
-        'NIO 446.00',
+        'NIO 470.00',
         'total suma envío',
       )
       await page
@@ -173,7 +176,7 @@ try {
       await page
         .getByText('Borrador guardado en tu cuenta.', { exact: true })
         .waitFor()
-      await page.reload()
+      await page.goto(base + '/login')
       await login()
       await navigate('/sales', 'Facturación')
       await page.locator('.saved-drafts button').first().click()
@@ -201,7 +204,7 @@ try {
       const document = await get(
         'select id,number,total,shipping_amount,shipping_method from public.documents',
       )
-      equal(Number(document.total), 446, 'factura definitiva incluye envío')
+      equal(Number(document.total), 470, 'factura definitiva incluye envío')
       equal(Number(document.shipping_amount), 80, 'importe guardado')
       equal(document.shipping_method, 'cargotrans', 'tipo guardado')
       equal(
@@ -224,7 +227,7 @@ try {
       )
       equal(
         Number(ledger.accounts.find((row) => row.code === '1120-001').debit),
-        446,
+        470,
         'total entra a BAC NIO',
       )
       await page
@@ -246,7 +249,7 @@ try {
           /\s/g,
           ' ',
         ),
-        'NIO 446.00',
+        'NIO 470.00',
         'historial conserva total',
       )
       const downloadPromise = page.waitForEvent('download')
@@ -258,9 +261,14 @@ try {
       await download.saveAs(pdfPath)
       const { readFile } = await import('node:fs/promises')
       const text = pdfText(await readFile(pdfPath))
+      equal(
+        text.includes('Venta de decants'),
+        true,
+        'PDF identifica los decants',
+      )
       equal(text.includes('CargoTrans'), true, 'PDF desglosa tipo de envío')
       equal(text.includes('80.00'), true, 'PDF desglosa importe de envío')
-      equal(text.includes('446.00'), true, 'PDF conserva total')
+      equal(text.includes('470.00'), true, 'PDF conserva total')
       await navigate('/accounting', 'Contabilidad')
       await page
         .getByRole('button', { name: 'Comprobante de egreso', exact: true })
@@ -390,6 +398,35 @@ try {
         fullPage: true,
       })
       if (width === 1440) {
+        await navigate('/sales', 'Facturación')
+        await openCustomer()
+        await page
+          .getByLabel('Cliente', { exact: true })
+          .fill('Mayorista decants')
+        await page
+          .getByLabel('Venta de decants (NIO)', { exact: true })
+          .fill('65')
+        await page
+          .getByRole('button', { name: 'Emitir factura', exact: true })
+          .click()
+        await page.getByText(/Factura FAC-.*emitida/).waitFor()
+        const solo = await get(
+          "select id,total,decant_nio from public.documents where customer_name='Mayorista decants'",
+        )
+        equal(Number(solo.total), 65, 'factura solo de decants')
+        equal(Number(solo.decant_nio), 65, 'valor de decants en córdobas')
+        equal(
+          Number(
+            (
+              await get(
+                'select count(*) n from public.document_items where document_id=$1',
+                [solo.id],
+              )
+            ).n,
+          ),
+          0,
+          'sin perfume ficticio',
+        )
         await navigate('/proformas', 'Proformas')
         await openCustomer()
         await page

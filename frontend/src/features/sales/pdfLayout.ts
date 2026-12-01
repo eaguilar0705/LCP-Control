@@ -278,11 +278,15 @@ export function layoutDocumentPdf(
     26 +
     (equivalent ? 12 : 0) +
     (d.discountAmount ? 12 : 0) +
+    (d.decantAmount ? 12 : 0) +
     (d.shippingMethod || d.shippingAmount ? 12 : 0)
   const summaryHeight = Math.max(notesHeight, totalsHeight)
 
   function summary(top: number) {
-    const count = `${d.items.length} ${d.items.length === 1 ? 'producto' : 'productos'} · ${units} ${units === 1 ? 'unidad' : 'unidades'}`
+    const count =
+      d.items.length === 0 && d.decantAmount
+        ? 'Venta de decants'
+        : `${d.items.length} ${d.items.length === 1 ? 'producto' : 'productos'} · ${units} ${units === 1 ? 'unidad' : 'unidades'}`
     text(count, left, top + 8, 8, true)
     text('OBSERVACIONES', left, top + 19, 6.5, true, 'left', MUTED)
     text(notes, left, top + 28, 8)
@@ -291,7 +295,10 @@ export function layoutDocumentPdf(
     let y = top + 8
     text('Subtotal', x, y, 8.5)
     text(
-      money(d.originalTotal ?? d.total - (d.shippingAmount ?? 0)),
+      money(
+        d.originalTotal ??
+          d.total - (d.shippingAmount ?? 0) - (d.decantAmount ?? 0),
+      ),
       right,
       y,
       9,
@@ -302,6 +309,11 @@ export function layoutDocumentPdf(
       y += 12
       text('Descuento', x, y, 8.5)
       text(`-${money(d.discountAmount)}`, right, y, 9, true, 'right')
+    }
+    if (d.decantAmount) {
+      y += 12
+      text('Venta de decants', x, y, 8.5)
+      text(money(d.decantAmount), right, y, 9, true, 'right')
     }
     if (d.shippingMethod || d.shippingAmount) {
       y += 12

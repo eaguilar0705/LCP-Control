@@ -64,6 +64,11 @@ export function whatsappMessage(document: DocumentRecord): string {
       ),
     ),
     '',
+    ...(document.decantAmount
+      ? [
+          `Venta de decants: ${formatCurrency(document.decantAmount, document.currency)}`,
+        ]
+      : []),
     ...(document.shippingMethod || document.shippingAmount
       ? [
           `${shippingLabel(document)}: ${formatCurrency(document.shippingAmount ?? 0, document.currency)}`,

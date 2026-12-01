@@ -124,6 +124,120 @@ try {
     notes: 'Original',
     items: [{ productId: p1, quantity: 3 }],
   }
+  // Comprueba el comprobante, los pagos y el historial sin cambiar las ventas
+  // que usan los demás casos de esta prueba.
+  await db.exec('begin')
+  const requestWithDecants = {
+    ...originalRequest,
+    requestId: crypto.randomUUID(),
+    paymentMethod: 'cash',
+    decantAmount: 2.25,
+    expectedTotal: 32.25,
+  }
+  const mixed = await call('create_document', requestWithDecants)
+  eq(Number(mixed.total), 32.25)
+  eq(Number(mixed.decant_nio), 83.25)
+  eq(Number(mixed.discount_amount), 0)
+  eq((await call('create_document', requestWithDecants)).id, mixed.id)
+  const mixedStock = await stock(p1)
+  const credit4190 = async () =>
+    Number((await ledger()).accounts.find((a) => a.code === '4190').credit)
+  eq(await credit4190(), 83.25)
+  const updated = await call(
+    'correct_invoice',
+    edit((await detail(mixed.id)).document, {
+      decantAmount: 3,
+      expectedTotal: 33,
+      payments: [
+        { method: 'cash', currency: 'USD', amount: 30, exchangeRate: 37 },
+        { method: 'bac_usd', currency: 'USD', amount: 3, exchangeRate: 37 },
+      ],
+    }),
+  )
+  eq(Number(updated.total), 33)
+  eq(await credit4190(), 111)
+  eq(await stock(p1), mixedStock)
+  eq(
+    Number(
+      (
+        await one(
+          'select sum(amount_nio) n from public.invoice_payments where document_id=$1',
+          [mixed.id],
+        )
+      ).n,
+    ),
+    1221,
+  )
+  eq(
+    Number((await ledger()).accounts.find((a) => a.code === '4110').credit),
+    1110,
+  )
+  const decantsOnly = await call('create_document', {
+    ...originalRequest,
+    requestId: crypto.randomUUID(),
+    items: [],
+    decantAmount: 10.5,
+    expectedTotal: 10.5,
+  })
+  eq(decantsOnly.items, [])
+  eq(Number(decantsOnly.total), 10.5)
+  const soloDetail = (await detail(decantsOnly.id)).document
+  eq(Number(soloDetail.exchange_rate), 37)
+  eq(soloDetail.costs, [])
+  eq(await stock(p1), mixedStock)
+  const creditList = (
+    await one("select public.credit_accounts('2026-11-02') r")
+  ).r
+  eq(
+    Number(
+      creditList.rows.find((a) => a.documentId === decantsOnly.id).originalNio,
+    ),
+    388.5,
+  )
+  const soloEdit = await call(
+    'correct_invoice',
+    edit(soloDetail, {
+      items: [],
+      decantAmount: 11,
+      expectedTotal: 11,
+      exchangeRate: 37,
+    }),
+  )
+  eq(Number(soloEdit.decant_nio), 407)
+  const journal = (
+    await one(
+      "select public.sales_journal_entries('2026-11-02','2026-11-02') r",
+    )
+  ).r.find((row) => row.kind === 'sales')
+  eq(Number(journal.lines.find((l) => l.account === '4190').credit), 518)
+  eq(
+    journal.lines.reduce(
+      (sum, l) =>
+        sum +
+        Math.round(Number(l.debit) * 100) -
+        Math.round(Number(l.credit) * 100),
+      0,
+    ),
+    0,
+    'comprobante de venta cuadrado',
+  )
+  await db.exec('rollback')
+  for (const invalid of [
+    { tier: 'menudeo' },
+    { decantAmount: 0 },
+    { kind: 'proforma' },
+  ]) {
+    await reject(
+      call('create_document', {
+        ...originalRequest,
+        requestId: crypto.randomUUID(),
+        items: [],
+        decantAmount: 10,
+        ...invalid,
+      }),
+      /mayorista|lista|proforma|fecha/i,
+    )
+  }
   const invoice = await call('create_document', originalRequest)
   let d = (await detail(invoice.id)).document
   eq(d.revision, 0)

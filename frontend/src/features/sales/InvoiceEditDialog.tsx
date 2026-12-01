@@ -26,6 +26,7 @@ import {
   type PriceTier,
   type ShippingMethod,
 } from '../../lib/domain'
+import { standaloneDecants } from './document'
 import { priceTierLabels, productPrice } from '../../lib/pricing'
 import { listContacts, type ContactRecord } from '../../services/workspace'
 import { CustomerAutocomplete } from './CustomerAutocomplete'
@@ -149,6 +150,7 @@ function InvoiceEditForm({
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod | ''>(
     d.shippingMethod ?? '',
   )
+  const [decantText, setDecantText] = useState(String(d.decantAmount ?? 0))
   const [shippingText, setShippingText] = useState(
     String(d.shippingAmount ?? 0),
   )
@@ -186,9 +188,12 @@ function InvoiceEditForm({
   const goods = round(
     lines.reduce((sum, l) => sum + l.quantity * (l.price - l.discount), 0),
   )
-  const total = round(goods - Number(discountText) + Number(shippingText))
+  const total = round(
+    goods - Number(discountText) + Number(shippingText) + Number(decantText),
+  )
   const lineValid =
-    lines.length > 0 &&
+    (lines.length > 0 ||
+      standaloneDecants('invoice', tier, Number(decantText))) &&
     lines.length <= 100 &&
     lines.every(
       (l) =>
@@ -204,7 +209,8 @@ function InvoiceEditForm({
   const valid =
     lineValid &&
     money(Number(discountText), 100000000000000) &&
-    Number(discountText) < goods &&
+    (Number(discountText) === 0 || Number(discountText) < goods) &&
+    money(Number(decantText)) &&
     money(Number(shippingText)) &&
     total > 0 &&
     (shippingMethod || Number(shippingText) === 0) &&
@@ -225,6 +231,7 @@ function InvoiceEditForm({
     payment,
     payments,
     shippingMethod,
+    decantText,
     shippingText,
     discountText,
     notes,
@@ -264,6 +271,7 @@ function InvoiceEditForm({
       })),
     )
     setDiscountText(String(round(Number(discountText) * factor)))
+    setDecantText(String(round(Number(decantText) * factor)))
     setShippingText(String(round(Number(shippingText) * factor)))
     setPayments([])
     setCurrency(next)
@@ -307,6 +315,7 @@ function InvoiceEditForm({
             notes,
             invoiceDiscount: Number(discountText),
             shippingMethod: shippingMethod || null,
+            decantAmount: Number(decantText),
             shippingAmount: Number(shippingText),
             expectedTotal: total,
             items: lines.map((l) => ({
@@ -578,7 +587,10 @@ function InvoiceEditForm({
                     <Button
                       type="button"
                       variant="ghost"
-                      disabled={lines.length <= 1}
+                      disabled={
+                        lines.length <= 1 &&
+                        !standaloneDecants('invoice', tier, Number(decantText))
+                      }
                       aria-label={`Quitar perfume ${index + 1}`}
                       onClick={() =>
                         setLines((old) => old.filter((_, i) => i !== index))
@@ -613,6 +625,15 @@ function InvoiceEditForm({
                 step="0.01"
                 value={discountText}
                 onChange={(e) => setDiscountText(e.target.value)}
+              />
+              <Input
+                label={`Venta de decants (${currency})`}
+                type="number"
+                min="0"
+                max="10000000"
+                step="0.01"
+                value={decantText}
+                onChange={(e) => setDecantText(e.target.value)}
               />
               <Select
                 label="Tipo de envío"

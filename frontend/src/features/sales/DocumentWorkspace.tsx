@@ -65,6 +65,8 @@ import {
   draftStorageKey,
   draftTotal,
   draftLinePrice,
+  invoiceAmount,
+  standaloneDecants,
   discountValue,
   draftAmounts,
   type DraftDiscount,
@@ -97,6 +99,7 @@ function formattedDraftTotal(draft: DocumentDraft) {
     draft.currency,
     draft.discount,
     draft.shippingAmount,
+    draft.decantAmount,
   )
   return total === null ? 'Sin precio' : formatCurrency(total, draft.currency)
 }
@@ -202,6 +205,9 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
   const [shippingMethod, setShippingMethod] = useState<ShippingMethod | ''>(
     restored?.draft.shippingMethod ?? '',
   )
+  const [decantText, setDecantText] = useState(
+    String(restored?.draft.decantAmount ?? 0),
+  )
   const [shippingText, setShippingText] = useState(
     String(restored?.draft.shippingAmount ?? 0),
   )
@@ -298,6 +304,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
     discount,
     shippingMethod,
     shippingText,
+    decantText,
     lines,
   })
   const hasContent = !!(
@@ -307,6 +314,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
     taxId ||
     notes ||
     shippingMethod ||
+    Number(decantText) ||
     Number(shippingText) ||
     lines.length ||
     payments.length
@@ -375,6 +383,12 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
       line.quantity > 0 &&
       line.quantity <= 9999,
   )
+  const decantAmount = kind === 'invoice' ? Number(decantText) : 0
+  const hasSale =
+    lines.length > 0 || standaloneDecants(kind, tier, decantAmount)
+  const decantIssue = invoiceAmount.safeParse(decantAmount).success
+    ? undefined
+    : 'Escribe un monto válido con hasta dos decimales.'
   const shippingAmount = Number(shippingText)
   const shippingIssue =
     shippingText.trim() === '' ||
@@ -391,7 +405,14 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
     : null
   const total =
     valid && !shippingIssue
-      ? draftTotal(lines, tier, currency, discount, shippingAmount)
+      ? draftTotal(
+          lines,
+          tier,
+          currency,
+          discount,
+          shippingAmount,
+          decantAmount,
+        )
       : null
   const validExchange =
     currency === 'NIO' ||
@@ -469,10 +490,11 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
     customerIssue ||
     phoneIssue ||
     validityIssue ||
+    decantIssue ||
     shippingIssue
   )
   const draft: DocumentDraft | null =
-    lines.length && valid && total !== null
+    hasSale && valid && total !== null
       ? {
           id: current?.id ?? 'preview',
           kind,
@@ -490,6 +512,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
           validUntil,
           notes,
           discount,
+          ...(decantAmount > 0 && { decantAmount }),
           shippingMethod: shippingMethod || null,
           shippingAmount,
           createdAt: current?.createdAt ?? new Date().toISOString(),
@@ -541,6 +564,10 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
   }
 
   async function saveDraft() {
+    if (decantIssue) {
+      setMessage(decantIssue)
+      return
+    }
     if (draftsLoading) {
       setMessage('Espera a que carguen tus borradores.')
       return
@@ -554,6 +581,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
       ...stamp,
       kind,
       discount,
+      ...(decantAmount > 0 && { decantAmount }),
       shippingMethod: shippingMethod || null,
       shippingAmount,
       customer,
@@ -660,7 +688,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
     if (
       (!pendingIssue &&
         (priceReviewRequired ||
-          !lines.length ||
+          !hasSale ||
           !valid ||
           total === null ||
           shortages > 0 ||
@@ -694,6 +722,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
       notes,
       expectedTotal: total ?? undefined,
       invoiceDiscount: discountValue(discount, tier, currency),
+      ...(decantAmount > 0 && { decantAmount }),
       shippingMethod: shippingMethod || null,
       shippingAmount,
       items: lines.map((line) => ({
@@ -819,6 +848,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
     setNotes(item.notes)
     setDiscount(item.discount)
     setShippingMethod(item.shippingMethod ?? '')
+    setDecantText(String(item.decantAmount ?? 0))
     setShippingText(String(item.shippingAmount ?? 0))
     let pricesChanged = false
     item.lines.forEach((line) => {
@@ -864,6 +894,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
         notes: item.notes,
         discount: item.discount,
         shippingMethod: item.shippingMethod ?? '',
+        decantText: String(item.decantAmount ?? 0),
         shippingText: String(item.shippingAmount ?? 0),
         lines: item.lines,
       }),
@@ -889,6 +920,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
     setNotes('')
     setDiscount(undefined)
     setShippingMethod('')
+    setDecantText('0')
     setShippingText('0')
     setLines([])
     setValidUntil(defaultValidUntil())
@@ -973,7 +1005,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
   if (loadError) return <ErrorState message={loadError} retry={retry} />
   if (businessError)
     return <ErrorState message={businessError} retry={retryBusiness} />
-  const ready = !!lines.length && valid && total !== null
+  const ready = hasSale && valid && total !== null
   // Guardar un borrador o imprimirlo no toca el inventario; emitir sí, así que
   // sólo la emisión exige que cada renglón tenga existencias suficientes.
   const issuable =
@@ -1153,7 +1185,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
               <div className="form-grid">
                 <CustomerAutocomplete
                   maxLength={MAX_CUSTOMER_NAME}
-                  error={issued || !lines.length ? undefined : customerIssue}
+                  error={issued || !hasSale ? undefined : customerIssue}
                   value={customer}
                   customers={customers ?? []}
                   loading={customersLoading}
@@ -1317,6 +1349,12 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
               tier={tier}
               onCurrency={(value) => {
                 setIssued(null)
+                if (value !== currency && Number(decantText)) {
+                  setDecantText('0')
+                  setMessage(
+                    'Moneda cambiada. Revisa el importe de la venta de decants.',
+                  )
+                }
                 if (value !== currency && Number(shippingText) !== 0) {
                   setShippingText('0')
                   setMessage(
@@ -1398,7 +1436,13 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
                   </div>
                 ))
               ) : lines.length === 0 ? (
-                <p className="empty-lines">Sin productos</p>
+                <p className="empty-lines">
+                  {standaloneDecants(kind, tier, decantAmount)
+                    ? 'Factura solo de decants'
+                    : decantAmount > 0
+                      ? 'Para facturar solo decants, selecciona una lista mayorista.'
+                      : 'Sin productos'}
+                </p>
               ) : (
                 lines.map((line) => (
                   <div className="invoice-line" key={line.productId}>
@@ -1517,6 +1561,25 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
                   Quitar descuento total
                 </Button>
               )}
+              {kind === 'invoice' && !issued && (
+                <Input
+                  label={`Venta de decants (${currency})`}
+                  type="number"
+                  min="0"
+                  max="10000000"
+                  step="0.01"
+                  disabled={busy || !!pendingIssue}
+                  value={decantText}
+                  onChange={(e) => setDecantText(e.target.value)}
+                  error={decantIssue}
+                />
+              )}
+              {issued && !!issued.decantAmount && (
+                <p>
+                  Venta de decants ·{' '}
+                  {formatCurrency(issued.decantAmount, issued.currency)}
+                </p>
+              )}
               {!issued && (
                 <fieldset
                   className="document-shipping-fields"
@@ -1559,6 +1622,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
               {total === null &&
                 valid &&
                 !shippingIssue &&
+                !decantIssue &&
                 lines.length > 0 && (
                   <p role="alert" className="field-error">
                     Revisa los precios y descuentos antes de emitir.
@@ -1603,7 +1667,9 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
                       ? valid
                         ? shippingIssue
                           ? 'Revisar envío'
-                          : 'Revisar precios'
+                          : decantIssue
+                            ? 'Revisar decants'
+                            : 'Revisar precios'
                         : 'Revisar cantidades'
                       : formatCurrency(total, currency)}
                 </strong>
@@ -1638,7 +1704,7 @@ export function DocumentWorkspace({ kind }: { kind: DocumentKind }) {
                     : `No se puede emitir: ${shortages} renglones necesitan revisión, mira los avisos bajo sus cantidades.`}
                 </p>
               )}
-              {!issued && lines.length > 0 && (dataIssues || exchangeIssue) && (
+              {!issued && hasSale && (dataIssues || exchangeIssue) && (
                 <div
                   className="document-data-issue inline-error no-print"
                   role="status"

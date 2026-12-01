@@ -136,8 +136,15 @@ export function DocumentPrint({ document: d }: { document: DocumentRecord }) {
       <section className="letter-summary">
         <div className="letter-notes">
           <p className="letter-count">
-            {d.items.length} {d.items.length === 1 ? 'producto' : 'productos'} ·{' '}
-            {units} {units === 1 ? 'unidad' : 'unidades'}
+            {d.items.length === 0 && d.decantAmount ? (
+              'Venta de decants'
+            ) : (
+              <>
+                {d.items.length}{' '}
+                {d.items.length === 1 ? 'producto' : 'productos'} · {units}{' '}
+                {units === 1 ? 'unidad' : 'unidades'}
+              </>
+            )}
           </p>
           {d.kind === 'proforma' && <small>OBSERVACIONES</small>}
           {(d.notes || d.kind === 'proforma') && (
@@ -162,7 +169,8 @@ export function DocumentPrint({ document: d }: { document: DocumentRecord }) {
             <span>Subtotal</span>
             <b>
               {formatCurrency(
-                d.originalTotal ?? d.total - (d.shippingAmount ?? 0),
+                d.originalTotal ??
+                  d.total - (d.shippingAmount ?? 0) - (d.decantAmount ?? 0),
                 d.currency,
               )}
             </b>
@@ -171,6 +179,12 @@ export function DocumentPrint({ document: d }: { document: DocumentRecord }) {
             <p>
               <span>Descuento</span>
               <b>−{formatCurrency(d.discountAmount, d.currency)}</b>
+            </p>
+          )}
+          {!!d.decantAmount && (
+            <p>
+              <span>Venta de decants</span>
+              <b>{formatCurrency(d.decantAmount, d.currency)}</b>
             </p>
           )}
           {(d.shippingMethod || !!d.shippingAmount) && (

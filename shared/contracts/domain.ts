@@ -206,6 +206,7 @@ export interface DocumentItemRecord {
 export interface DocumentRecord {
   shippingMethod?: ShippingMethod | null
   /** Importe cobrado por envío, en la moneda del documento. */
+  decantAmount?: number
   shippingAmount?: number
   /** Importe del envío convertido a córdobas al emitir. */
   shippingNio?: number | null
@@ -253,6 +254,7 @@ export interface NewDocumentItem {
 
 export interface NewDocument {
   shippingMethod?: ShippingMethod | null
+  decantAmount?: number
   shippingAmount?: number
   invoiceDiscount?: number
   payments?: InvoicePayment[]
