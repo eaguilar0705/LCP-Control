@@ -690,6 +690,7 @@ export function InventoryPage() {
             </div>
           </div>
           <ProductBarcode code={selected.barcode} />
+          {!demo && can(role, 'finance.read') && <Link className="button button-secondary" to={`${base}/kardex?producto=${selected.id}`}>Ver Kárdex y costos históricos</Link>}
           {(can(role, 'product.manage') || demo) && (
             <Link
               className="button button-primary"

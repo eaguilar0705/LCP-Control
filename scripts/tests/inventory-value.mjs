@@ -142,6 +142,31 @@ try {
     expectedDay: today,
   })
   await scenariosRun(
+    'Kárdex conserva el costo de venta y el saldo de la operación',
+    async () => {
+      const doc = await sale(3)
+      const read = async () =>
+        (
+          await one("select public.product_kardex($1,$2,$2,'store',0) r", [
+            product,
+            today,
+          ])
+        ).r
+      const report = await read()
+      eq(report.rows[0].reference, doc.number)
+      eq(report.rows[0].delta, -3)
+      eq(report.rows[0].amount, 3100)
+      eq(report.rows[0].balance, 12400)
+      await owner(
+        'update public.product_costs set average_cost_nio=800 where product_id=$1',
+        [product],
+      )
+      eq((await read()).rows[0].amount, 3100)
+      await identity(db, operator)
+      await assert.rejects(read(), /permission|privilege/i)
+    },
+  )
+  await scenariosRun(
     '15 ventas separadas agotan exactamente el valor C$15500',
     async () => {
       for (let i = 0; i < 15; i++) {
@@ -251,6 +276,16 @@ try {
           },
         ],
       })
+      const history = (
+        await one("select public.product_kardex($1,$2,$2,'store',0) r", [
+          product,
+          today,
+        ])
+      ).r
+      const entry = history.rows.find((row) => row.reference === 'VAL-COMPRA')
+      eq(entry.delta, 11)
+      eq(entry.amount, 13580.27)
+      eq(history.rows.find((row) => row.type === 'SALE').amount, 15500)
       eq((await state()).quantity, 11)
       eq(
         Math.round(Number((await state()).value_nio) * 100),

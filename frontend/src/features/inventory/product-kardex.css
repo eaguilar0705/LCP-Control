@@ -1,0 +1,34 @@
+.product-kardex {display:grid;gap:1rem;min-width:0}
+.product-kardex > * {min-width:0}
+.product-kardex h1 {margin:0}
+.kardex-summary {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,12rem),1fr));gap:.65rem;margin:1.25rem 0}
+.kardex-summary div {background:#faf7f4;border:1px solid #e7dcd6;border-radius:.65rem;padding:.85rem 1rem}
+.kardex-summary dt {color:#655954;font-size:.85rem}
+.kardex-summary dd {margin:.2rem 0 0;font-size:1.2rem;font-weight:650;font-variant-numeric:tabular-nums}
+.kardex-scroll {max-width:100%;overflow-x:auto}
+.kardex-scroll table {width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.kardex-scroll caption {text-align:left;font-weight:650;padding:.6rem 0}
+.kardex-scroll :is(td,th) {padding:.6rem .7rem}
+.kardex-scroll th {background:#f8f4f1;text-align:left}
+.kardex-scroll td {white-space:nowrap;border-bottom:1px solid #e7dcd6}
+.kardex-scroll :is(td,th):nth-child(n+5) {text-align:right}
+@media (max-width:600px){.product-kardex .form-grid {grid-template-columns:minmax(0,1fr)} .product-kardex .form-grid > * {min-width:0} }
+@media screen and (max-width: 760px) {
+  .app-layout:has(.product-kardex) {
+    display: grid;
+    grid-template-rows: minmax(0, 1fr) auto;
+    height: 100dvh;
+    min-height: 0;
+    overflow: hidden;
+  }
+  .app-layout:has(.product-kardex) > .workspace {
+    grid-row: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding-bottom: 0;
+  }
+  .app-layout:has(.product-kardex) > .bottom-nav {
+    grid-row: 2;
+    position: static;
+  }
+}

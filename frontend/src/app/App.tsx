@@ -5,6 +5,7 @@ import { LoginPage } from '../features/auth/LoginPage'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { EmptyState, LoadingState } from '../components/ui'
 import { DashboardPage } from '../features/dashboard/DashboardPage'
+import { ProductKardex } from '../features/inventory/ProductKardex'
 import { InventoryPage } from '../features/inventory/InventoryPage'
 import { AlertsPage } from '../features/alerts/AlertsPage'
 import { ProductEditorPage } from '../features/products/ProductEditorPage'
@@ -108,6 +109,7 @@ export function App() {
   const pages = (demo: boolean) => (
     <>
       <Route index element={<DashboardPage />} />
+      <Route path="kardex" element={<AccessGate permission="finance.read"><ProductKardex/></AccessGate>}/>
       <Route
         path="inventory"
         element={

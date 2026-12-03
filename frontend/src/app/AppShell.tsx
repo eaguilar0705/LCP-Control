@@ -49,6 +49,7 @@ import {
 const links = [
   ['', 'Inicio', LayoutDashboard],
   ['/inventory', 'Inventario', Package],
+  ['/kardex','Kárdex de un producto',Layers3],
   ['/sales', 'Facturación', ShoppingBag],
   ['/proformas', 'Proformas', FileText],
   ['/storefront', 'Tienda online', Globe],
@@ -69,6 +70,7 @@ const linkPermission: Record<string, Capability> = {
   '/inventory': 'inventory.read',
   '/inventory/history': 'inventory.read',
   '/alerts': 'inventory.read',
+  '/kardex': 'finance.read',
   '/sales': 'sale.create',
   '/proformas': 'proforma.create',
   '/customers': 'customer.read',
