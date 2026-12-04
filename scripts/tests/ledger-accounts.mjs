@@ -91,6 +91,24 @@ try {
     (await account('2117')).restriction,
     'Cuenta necesaria para las operaciones del sistema.',
   )
+  const control = await change({
+    action: 'create',
+    code: '8000-001',
+    parent: '8000',
+    name: 'Control de ajustes de inventario',
+  })
+  eq(
+    [control.parent, control.bucket, control.postable],
+    ['8000', 'memorandum', true],
+  )
+  const renamed = await change({
+    action: 'rename',
+    code: control.code,
+    newCode: '8000-002',
+    name: control.name,
+    expectedRevision: control.revision,
+  })
+  eq(renamed.display_code, '8000-002')
   let a = await change({
     action: 'create',
     code: '5130-900',

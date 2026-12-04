@@ -215,7 +215,7 @@ function AccountsDialog({
                 <Input
                   label="Código"
                   required
-                  pattern="[1-7][0-9]{3}(-[0-9]{3}){0,3}"
+                  pattern="[1-8][0-9]{3}(-[0-9]{3}){0,3}"
                   maxLength={16}
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
